@@ -7,7 +7,6 @@ pub mod envs;
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Request {
     pub is_hotswap: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_partial: bool,
     pub project: Project,
     pub secrets: HashMap<String, String>,

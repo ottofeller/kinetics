@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 fn deploy_request() -> Value {
     json!({
         "is_hotswap": false,
+        "is_partial": false,
         "project": {"name": "shop", "url": "", "kvdb": []},
         "secrets": {"GLOBAL_TOKEN": "project-value"},
         "functions": [{
@@ -19,16 +20,16 @@ fn deploy_request() -> Value {
 }
 
 #[test]
-fn preserves_partial_intent_when_the_only_function_is_selected() {
+fn requires_explicit_deploy_mode_even_for_one_function() {
     let mut json = deploy_request();
-    let legacy: Request = serde_json::from_value(json.clone()).unwrap();
-    assert!(!legacy.is_partial);
-    let serialized = serde_json::to_value(legacy).unwrap();
-    assert!(serialized.get("is_partial").is_none());
-
-    json["is_partial"] = json!(true);
-    let request: Request = serde_json::from_value(json).unwrap();
-    assert_eq!(serde_json::to_value(request).unwrap()["is_partial"], true);
+    for partial in [true, false] {
+        json["is_partial"] = json!(partial);
+        let request: Request = serde_json::from_value(json.clone()).unwrap();
+        let serialized = serde_json::to_value(request).unwrap();
+        assert_eq!(serialized["is_partial"], partial);
+    }
+    json.as_object_mut().unwrap().remove("is_partial");
+    assert!(serde_json::from_value::<Request>(json).is_err());
 }
 
 #[test]
