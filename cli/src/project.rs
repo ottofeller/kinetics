@@ -219,6 +219,7 @@ impl Project {
         &self,
         functions: &[Function],
         is_hotswap: bool,
+        is_partial: bool,
         deploy_config: Option<&dyn DeployConfig>,
         version_message: Option<String>,
     ) -> eyre::Result<bool> {
@@ -242,6 +243,7 @@ impl Project {
 
         let request = stack::deploy::Request {
             is_hotswap,
+            is_partial,
             secrets,
             version_message,
             functions: functions

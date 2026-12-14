@@ -19,6 +19,19 @@ fn deploy_request() -> Value {
 }
 
 #[test]
+fn preserves_partial_intent_when_the_only_function_is_selected() {
+    let mut json = deploy_request();
+    let legacy: Request = serde_json::from_value(json.clone()).unwrap();
+    assert!(!legacy.is_partial);
+    let serialized = serde_json::to_value(legacy).unwrap();
+    assert!(serialized.get("is_partial").is_none());
+
+    json["is_partial"] = json!(true);
+    let request: Request = serde_json::from_value(json).unwrap();
+    assert_eq!(serde_json::to_value(request).unwrap()["is_partial"], true);
+}
+
+#[test]
 fn round_trips_optional_s3_version_id() {
     let mut json = deploy_request();
     let legacy: Request = serde_json::from_value(json.clone()).unwrap();
