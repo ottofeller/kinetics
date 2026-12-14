@@ -60,7 +60,7 @@ impl<'a> Pipeline<'a> {
         ))?;
 
         // All functions to add to the template
-        let all_functions = build::generate_workspace(
+        let mut all_functions = build::generate_workspace(
             &self.project,
             deploy_functions,
             self.package.as_deref(),
@@ -150,24 +150,18 @@ impl<'a> Pipeline<'a> {
 
                 pipeline_progress.increase_current_function_position();
 
-                Ok(())
+                Ok(function.s3_version_id)
             })
         });
 
-        let results: Vec<_> = future::join_all(handles)
-            .await
-            .into_iter()
-            .map(|res| {
-                res.map_err(Report::msg)
-                    .and_then(|inner_result| inner_result)
-            })
-            .collect();
-
-        let errors: Vec<Error> = results
-            .into_iter()
-            .filter_map(Result::err)
-            .map(Error::from)
-            .collect();
+        let mut errors = Vec::new();
+        let selected = all_functions.iter_mut().filter(|f| f.is_deploying);
+        for (function, result) in selected.zip(future::join_all(handles).await) {
+            match result.map_err(Report::msg).and_then(|result| result) {
+                Ok(version) => function.s3_version_id = version,
+                Err(error) => errors.push(Error::from(error)),
+            }
+        }
 
         if !errors.is_empty() {
             log::error!("Failed to process functions: {errors:?}");

@@ -331,6 +331,8 @@ fn validate_dlq_links(functions: &[FunctionRequest]) -> Vec<String> {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct FunctionRequest {
     pub is_deploying: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s3_version_id: Option<String>,
     pub name: String,
     /// Cargo package containing the handler.
     pub package: String,

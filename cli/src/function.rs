@@ -28,6 +28,7 @@ pub struct Function {
 
     /// Whether the function is requested for deployment
     pub is_deploying: bool,
+    pub s3_version_id: Option<String>,
 
     /// The role of the workload
     pub role: Role,
@@ -69,6 +70,7 @@ impl Function {
             package_name: function.pkg_name.clone(),
             package_path: function.pkg_rel_path.clone(),
             is_deploying: false,
+            s3_version_id: None,
             project: project.clone(),
             params,
             role: function.role.clone(),
@@ -138,7 +140,7 @@ impl Function {
 
         // If the file has not changed, skip the upload.
         if response.status() == StatusCode::NOT_MODIFIED {
-            return Ok(false);
+            return Ok(self.record_upload(&response));
         }
 
         if !response.status().is_success() {
@@ -152,14 +154,23 @@ impl Function {
 
         let public_client = reqwest::Client::new();
 
-        public_client
+        let response = public_client
             .put(&presigned.url)
             .body(data)
             .send()
             .await?
             .error_for_status()?;
 
-        Ok(true)
+        Ok(self.record_upload(&response))
+    }
+
+    pub(crate) fn record_upload(&mut self, response: &reqwest::Response) -> bool {
+        self.s3_version_id = response
+            .headers()
+            .get("x-amz-version-id")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        response.status() != StatusCode::NOT_MODIFIED
     }
 
     /// Env vars to be added to function's runtime
@@ -296,6 +307,7 @@ impl From<&Function> for kinetics_api::stack::deploy::FunctionRequest {
             name: function.name.clone(),
             package: function.package_name.clone(),
             is_deploying: function.is_deploying,
+            s3_version_id: function.s3_version_id.clone(),
             params: function.params.clone(),
             role: function.role.clone(),
             environment: function.environment(),

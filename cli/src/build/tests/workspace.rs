@@ -297,6 +297,32 @@ fn workspace_members_and_external_references_are_preserved() {
 }
 
 #[test]
+fn deploy_request_uses_uploaded_or_unchanged_s3_version_id() {
+    use kinetics_api::stack::deploy::FunctionRequest;
+    use reqwest::StatusCode;
+
+    let fixture = Fixture::new("sample");
+    let mut function = fixture.generate().pop().unwrap();
+    assert_eq!(FunctionRequest::from(&function).s3_version_id, None);
+    for (status, updated) in [(StatusCode::OK, true), (StatusCode::NOT_MODIFIED, false)] {
+        let response = http::Response::builder()
+            .status(status)
+            .header("x-amz-version-id", "version-1")
+            .body("")
+            .unwrap();
+        assert_eq!(function.record_upload(&response.into()), updated);
+        assert_eq!(
+            FunctionRequest::from(&function).s3_version_id.as_deref(),
+            Some("version-1")
+        );
+
+        let legacy = http::Response::builder().status(status).body("").unwrap();
+        assert_eq!(function.record_upload(&legacy.into()), updated);
+        assert_eq!(FunctionRequest::from(&function).s3_version_id, None);
+    }
+}
+
+#[test]
 fn package_selection_marks_functions_without_removing_other_binaries() {
     let fixture = workspace_fixture(true);
     let functions = generate_workspace(
