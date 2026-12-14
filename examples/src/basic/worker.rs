@@ -12,7 +12,7 @@ use tower::BoxError;
 /// Always returns only the first record as failed to process. It will then be retried.
 ///
 /// Test locally with the following command:
-/// kinetics invoke BasicWorkerWorker --payload '[{"name": "John"}, {"name": "Jane"}]'
+/// kinetics invoke ExamplesBasicWorkerTest_worker --payload '[{"name": "John"}, {"name": "Jane"}]'
 #[worker(fifo = true, batch_size = 2)]
 pub async fn test_worker(
     records: Vec<QueueRecord>,

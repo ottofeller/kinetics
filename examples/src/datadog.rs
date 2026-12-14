@@ -65,7 +65,7 @@ fn init_logs() {
 /// as DataDog currently does not publicly provide OTLP intake endpoint for them.
 ///
 /// Test remotely with the following command:
-/// kinetics invoke DatadogDatadog --remote
+/// kinetics invoke ExamplesDatadogDatadog --remote
 #[endpoint(url_path = "/datadog")]
 pub async fn datadog(
     _event: Request<Body>,

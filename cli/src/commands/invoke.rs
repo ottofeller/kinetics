@@ -88,7 +88,7 @@ pub(crate) struct InvokeCommand {
     /// Not available when called with --remote flag.
     ///
     /// Pass a comma-separated list of workers:
-    /// --with-worker=ExamplesBasicWorkerWorker,ExamplesOtherWorker
+    /// --with-worker=ExamplesBasicWorkerTest_worker,ExamplesDlqReject_records
     ///
     /// A named queue is provisioned per worker, plus one generic queue.
     /// Messages are routed to the named queue when the target worker has one,

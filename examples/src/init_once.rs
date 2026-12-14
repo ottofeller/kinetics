@@ -21,7 +21,7 @@ async fn initialize() -> Result<&'static FnConfig, BoxError> {
 /// and responds with it.
 ///
 /// Test locally with the following command:
-/// kinetics invoke InitInit
+/// kinetics invoke ExamplesInit_onceInit_once
 #[endpoint(url_path = "/init-once")]
 pub async fn init_once(
     _event: Request<Body>,

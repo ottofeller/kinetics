@@ -12,7 +12,7 @@ use tower::BoxError;
 /// Create a record, then query it from DB, and return the result in http response.
 ///
 /// Test locally with the following command:
-/// kinetics invoke DatabaseDatabase --with-db
+/// kinetics invoke ExamplesDatabaseDatabase --with-db
 #[endpoint(url_path = "/database")]
 pub async fn database(
     _event: Request<Body>,

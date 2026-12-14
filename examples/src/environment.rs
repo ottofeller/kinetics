@@ -10,7 +10,7 @@ use tower::BoxError;
 /// REST API endpoint which responds with a value of environment variable
 ///
 /// Test locally with the following command:
-/// kinetics invoke EnvironmentEnvironment
+/// kinetics invoke ExamplesEnvironmentEnvironment
 #[endpoint(
     url_path = "/environment",
     environment = {"SOME_VAR": "someval"},

@@ -10,7 +10,7 @@ use tower::BoxError;
 /// REST API endpoint which responds with JSON {"success": true}
 ///
 /// Test locally with the following command:
-/// kinetics invoke BasicEndpointEndpoint
+/// kinetics invoke ExamplesBasicEndpointTest_endpoint
 #[endpoint(url_path = "/endpoint", methods = ["GET", "POST"])]
 pub async fn test_endpoint(
     event: Request<Body>,

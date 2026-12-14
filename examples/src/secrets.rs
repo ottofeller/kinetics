@@ -12,7 +12,7 @@ use tower::BoxError;
 /// The secret must be defined in .env.secrets, in the root of the project (same level as Cargo.toml).
 ///
 /// Test locally with the following command:
-/// kinetics invoke SecretsSecrets
+/// kinetics invoke ExamplesSecretsSecrets
 #[endpoint(url_path = "/secrets")]
 pub async fn secrets(
     _event: Request<Body>,

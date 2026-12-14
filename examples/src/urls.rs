@@ -20,7 +20,7 @@ impl std::error::Error for InternalError {}
 /// An endpoint with params in URL path
 ///
 /// Test locally with the following command:
-/// kinetics invoke UrlsPath --url-path /hello/john/smith/jr
+/// kinetics invoke ExamplesUrlsPath --url-path /hello/john/smith/jr
 #[endpoint(url_path = "/hello/{name}/{*rest}")]
 pub async fn path(
     event: Request<Body>,
