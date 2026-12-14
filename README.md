@@ -99,16 +99,16 @@ kinetics login <email>
 kinetics init test; cd test
 
 # 4. Call the function locally
-kinetics invoke BasicEndpointEndpoint
+kinetics invoke TestBasicEndpointEndpoint
 
 # 5. Deploy the entire project to the cloud
 kinetics deploy
 
 # 6. Alternatively you can deploy only selected functions
-kinetics deploy BasicCronCron,BasicWorkerWorker
+kinetics deploy TestBasicEndpointEndpoint
 
 # 7. Faster way, but you lose rollbacks
-kinetics deploy --hotswap BasicCronCron
+kinetics deploy --hotswap TestBasicEndpointEndpoint
 ```
 
 > Kinetics is currently in ⚠️ **active development** and may contain bugs or result in unexpected behavior. The service is free for the first **100,000 invocations** of your functions, regardless of the type of workload.
@@ -117,13 +117,15 @@ kinetics deploy --hotswap BasicCronCron
 
 ## Documentation
 
-Kinetics supports several types of workloads(functions): endpoint, worker, and cron.
+Kinetics supports several types of workloads (functions): endpoint, worker, and cron.
 
 #### Endpoint
 
 A REST API endpoint. The following attribute macro parameters are available:
 
-- `url_path`: The URL path of the endpoint.
+- `name`: Override the function name.
+- `url_path`: The URL path of the endpoint. Required.
+- `methods`: HTTP methods the endpoint accepts, e.g. `methods = ["GET", "POST"]`.
 - `environment`: Environment variables.
 
 [Example](https://github.com/ottofeller/kinetics/blob/main/examples/src/environment.rs).
@@ -134,6 +136,7 @@ A queue worker. When deployed, a corresponding queue gets provisioned automatica
 
 - `concurrency`: Max number of concurrent workers.
 - `fifo`: Set to true to enable FIFO processing.
+- `batch_size`: Max number of records processed in a single batch (1..10 for FIFO queues, 1..100 for standard ones).
 - `dlq`: Name of the `dlq_worker` function consuming this worker's dead-letter queue; must be defined in the same file.
 - `max_receive_count`: Attempts before the main queue drives a record to its DLQ (default 3).
 - `environment`: Environment variables.
@@ -192,6 +195,7 @@ pub async fn log_dlq(
 
 A regular job.
 
+- `name`: Override the function name.
 - `schedule`: We support [these](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-scheduler-schedule.html#cfn-scheduler-schedule-scheduleexpression) types of expressions.
 - `environment`: Environment variables.
 
@@ -199,7 +203,8 @@ A regular job.
 
 #### Env vars
 
-A macro for any type of workload accepts JSON array with environment variables.
+Any workload macro accepts environment variables as a map of key-value pairs:
+`environment = {"FOO": "BAR", "BAZ": "QUX"}`.
 
 [Example](https://github.com/ottofeller/kinetics/blob/8cab4e6719b7dea944459ca59a82935d5e30e074/examples/src/environment.rs).
 
@@ -213,7 +218,7 @@ Alternatively store the secrets in environment variables starting with `KINETICS
 
 #### Database
 
-We automatically provision one SQL DB for each project. Also `kinetics invoke --with-db [Function name]` will automatically provision DB locally and replace the connection string with local endpoint.
+We automatically provision one SQL DB for each project. Also `kinetics invoke [Function name] --with-db` will automatically provision DB locally and replace the connection string with local endpoint.
 
 You can then interact with it like you normally interact with a SQL DB, [example](https://github.com/ottofeller/kinetics/blob/main/examples/src/database.rs).
 
@@ -237,13 +242,13 @@ dd_api_key_env = "DD_API_KEY"
 3. Deploy the example:
 
 ```shell
-kinetics deploy DatadogDatadog
+kinetics deploy ExamplesDatadogDatadog
 ```
 
 4. Call the deployed function remotely, and then check the logs and metrics in DataDog dashboard (may take a few minutes to ingest):
 
 ```shell
-kinetics invoke DatadogDatadog --remote
+kinetics invoke ExamplesDatadogDatadog --remote
 ```
 
 ### Examples
@@ -259,38 +264,38 @@ kinetics func list
 Show only the functions of one workspace package:
 
 ```sh
-kinetics func list --package api
+kinetics func list --package examples
 ```
 
 Invoke a function with JSON using `--payload` or `--payload-file`; worker payloads must be arrays, with one message per item:
 
 ```sh
-kinetics invoke BasicWorkerWorker --payload '[{"name": "John"}, {"name": "Jane"}]'
-kinetics invoke BasicEndpointEndpoint --payload-file endpoint-payload.json
+kinetics invoke ExamplesBasicWorkerTest_worker --payload '[{"name": "John"}, {"name": "Jane"}]'
+kinetics invoke ExamplesBasicEndpointTest_endpoint --payload-file endpoint-payload.json
 ```
 
 Invoke endpoint with http headers:
 
 ```sh
-kinetics invoke BasicWorkerWorker --headers '{"Authorization": "Bearer 123"}'
+kinetics invoke ExamplesBasicEndpointTest_endpoint --headers '{"Authorization": "Bearer 123"}'
 ```
 
 Invoke endpoint with http method of an endpoint call:
 
 ```sh
-kinetics invoke BasicEndpointEndpoint --method GET
+kinetics invoke ExamplesBasicEndpointTest_endpoint --method GET
 ```
 
 Invoke a function which needs a DB. DB gets provisioned locally and is fully operational, not just a mock for requests.
 
 ```sh
-kinetics invoke DatabaseDatabase --with-db
+kinetics invoke ExamplesDatabaseDatabase --with-db
 ```
 
 Invoke a function with a DB and applied migrations. The migrations are pulled from `migrations` folder within the project by default, or one can provide a custom path.
 
 ```sh
-kinetics invoke DatabaseDatabase --with-db --with-migrations my-migrations
+kinetics invoke ExamplesDatabaseDatabase --with-db --with-migrations my-migrations
 ```
 
 Read and store files in the project storage. The storage runs in docker and keeps objects
@@ -309,26 +314,26 @@ kinetics deploy
 Deploy individual functions:
 
 ```sh
-kinetics deploy DatabaseDatabase,BasicWorkerWorker
+kinetics deploy ExamplesDatabaseDatabase,ExamplesBasicWorkerTest_worker
 ```
 
 Build or deploy only the functions in one workspace package:
 
 ```sh
-kinetics build --package api
-kinetics deploy --package api
+kinetics build --package examples
+kinetics deploy --package examples
 ```
 
 Deploy faster, but without the ability to roll back.
 
 ```sh
-kinetics deploy --hotswap DatabaseDatabase
+kinetics deploy --hotswap ExamplesDatabaseDatabase
 ```
 
 Invoke a function remotely by automatically resolving function's name into the URL:
 
 ```sh
-kinetics invoke DatabaseDatabase --remote
+kinetics invoke ExamplesDatabaseDatabase --remote
 ```
 
 Create a DB migration file:
@@ -349,13 +354,13 @@ kinetics migrations apply
 Output logs for a function:
 
 ```sh
-kinetics func logs BasicEndpointEndpoint
+kinetics func logs ExamplesBasicEndpointTest_endpoint
 ```
 
 Output run statistics for a function:
 
 ```sh
-kinetics func stats BasicEndpointEndpoint
+kinetics func stats ExamplesBasicEndpointTest_endpoint
 ```
 
 Use `tokio::sync::OnceCell` to have code run once before handling requests (e.g. initialize tracing library or get some constant values): [examples/src/init_once.rs](/examples/src/init_once.rs).
@@ -364,10 +369,10 @@ Use `tokio::sync::OnceCell` to have code run once before handling requests (e.g.
 
 ### Initializing
 
-A GitHub workflow is automatically created in projects initialized with `kientics init`. If you need to add GitHub workflow in existing project do the following in the dir of the project:
+A GitHub workflow is automatically created in projects initialized with `kinetics init`. If you need to add GitHub workflow in existing project do the following in the dir of the project:
 
 ```sh
-kinetic cicd init
+kinetics cicd init
 ```
 
 ### Access token
@@ -375,7 +380,7 @@ kinetic cicd init
 To make GitHub workflow work you need to provide it with kinetics access token:
 
 - After calling `kinetics init <project-name>`
-- In your terminal run `kinetics auth token` to get a token (you need to be logged in)
+- In your terminal run `kinetics auth tokens create` to get a token (you need to be logged in)
 - Add it as `KINETICS_ACCESS_TOKEN` secret to your repo to enable deploys (check example below).
 
 This workflow enables automatic cloud deployment of any update in the main branch.
@@ -394,5 +399,5 @@ In order to provide your functions with secrets residing in `.env.secrets` you n
 
 ## Support & Community
 
-- support@usekinetics.com. Help with builds, deployments, and runtime.
+- support@kineticscloud.com. Help with builds, deployments, and runtime.
 - [GitHub Issues](https://github.com/ottofeller/kinetics/issues). Persistent bugs, and feature requests.
