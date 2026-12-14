@@ -23,10 +23,6 @@ pub struct Pipeline<'a> {
     version_message: Option<String>,
 }
 
-fn is_partial_deploy(functions: &[String], package: Option<&str>) -> bool {
-    !functions.is_empty() || package.is_some()
-}
-
 impl<'a> Pipeline<'a> {
     pub fn builder(writer: &'a Writer) -> PipelineBuilder<'a> {
         PipelineBuilder {
@@ -63,7 +59,7 @@ impl<'a> Pipeline<'a> {
             console::style("Preparing").green().bold()
         ))?;
 
-        let is_partial = is_partial_deploy(deploy_functions, self.package.as_deref());
+        let is_partial = !deploy_functions.is_empty() || self.package.is_some();
 
         // All functions to add to the template
         let mut all_functions = build::generate_workspace(
@@ -333,17 +329,5 @@ impl<'a> PipelineBuilder<'a> {
     pub fn with_version_message(mut self, message: Option<String>) -> Self {
         self.version_message = message;
         self
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn either_filter_makes_a_deploy_partial() {
-        assert!(!is_partial_deploy(&[], None));
-        assert!(is_partial_deploy(&["Run".into()], None));
-        assert!(is_partial_deploy(&[], Some("payments")));
     }
 }

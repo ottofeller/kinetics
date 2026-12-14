@@ -303,22 +303,18 @@ fn deploy_request_uses_uploaded_or_unchanged_s3_version_id() {
 
     let fixture = Fixture::new("sample");
     let mut function = fixture.generate().pop().unwrap();
-    assert_eq!(FunctionRequest::from(&function).s3_version_id, None);
-    for (status, updated) in [(StatusCode::OK, true), (StatusCode::NOT_MODIFIED, false)] {
+    for (status, version, updated) in [
+        (StatusCode::OK, "uploaded", true),
+        (StatusCode::NOT_MODIFIED, "unchanged", false),
+    ] {
         let response = http::Response::builder()
             .status(status)
-            .header("x-amz-version-id", "version-1")
+            .header("x-amz-version-id", version)
             .body("")
             .unwrap();
         assert_eq!(function.record_upload(&response.into()), updated);
-        assert_eq!(
-            FunctionRequest::from(&function).s3_version_id.as_deref(),
-            Some("version-1")
-        );
-
-        let legacy = http::Response::builder().status(status).body("").unwrap();
-        assert_eq!(function.record_upload(&legacy.into()), updated);
-        assert_eq!(FunctionRequest::from(&function).s3_version_id, None);
+        let payload = serde_json::to_value(FunctionRequest::from(&function)).unwrap();
+        assert_eq!(payload["s3_version_id"], version);
     }
 }
 

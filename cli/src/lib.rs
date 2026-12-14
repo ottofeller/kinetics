@@ -1,22 +1,18 @@
-// Public structs for build process.
-pub mod build;
-
-// Public structs for kinetics API.
 pub mod api;
-
-// Backend dev tools need DeployConfig.
+pub mod build;
+mod cli;
+mod commands;
 mod config;
-
 pub mod credentials;
-
-// Export cli error type for use cli::run.
-pub mod error;
-
-// Export Function type for use with cli::run struct.
-pub mod function;
-
-// Used with cli::run struct.
-pub mod project;
-
 mod envs;
+pub mod error;
+pub mod function;
+mod logger;
+mod migrations;
+mod process;
+pub mod project;
+mod runner;
 pub mod secrets;
+mod writer;
+
+pub use cli::run;

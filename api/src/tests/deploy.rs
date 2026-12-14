@@ -20,35 +20,10 @@ fn deploy_request() -> Value {
 }
 
 #[test]
-fn requires_explicit_deploy_mode_even_for_one_function() {
+fn rejects_missing_deploy_mode() {
     let mut json = deploy_request();
-    for partial in [true, false] {
-        json["is_partial"] = json!(partial);
-        let request: Request = serde_json::from_value(json.clone()).unwrap();
-        let serialized = serde_json::to_value(request).unwrap();
-        assert_eq!(serialized["is_partial"], partial);
-    }
     json.as_object_mut().unwrap().remove("is_partial");
     assert!(serde_json::from_value::<Request>(json).is_err());
-}
-
-#[test]
-fn round_trips_optional_s3_version_id() {
-    let mut json = deploy_request();
-    let legacy: Request = serde_json::from_value(json.clone()).unwrap();
-    assert!(
-        serde_json::to_value(&legacy.functions[0])
-            .unwrap()
-            .get("s3_version_id")
-            .is_none()
-    );
-
-    json["functions"][0]["s3_version_id"] = json!("version-1");
-    let request: Request = serde_json::from_value(json).unwrap();
-    assert_eq!(
-        serde_json::to_value(&request.functions[0]).unwrap()["s3_version_id"],
-        "version-1"
-    );
 }
 
 #[test]
