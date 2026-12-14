@@ -156,7 +156,7 @@ impl Client {
                 &module_path.replace("::", "/"),
             ]);
 
-            let (queue_name, account_id) = if is_local {
+            let queue_name = if is_local {
                 // Local invocation: the CLI provisions the unnamed queue and,
                 // optionally, a list of named per-worker queues.
                 let generic_queue_name = std::env::var("KINETICS_QUEUE_NAME").wrap_err(
@@ -173,29 +173,23 @@ impl Client {
                     .filter(|name| !name.is_empty())
                     .collect();
 
-                let queue_name = named_queues
+                named_queues
                     .into_iter()
                     .find(|name| name.trim_end_matches(".fifo") == worker_local_name)
                     .map(str::to_owned)
-                    .unwrap_or(generic_queue_name);
-
-                let account_id = std::env::var("KINETICS_CLOUD_ACCOUNT_ID")
-                    .wrap_err("KINETICS_CLOUD_ACCOUNT_ID is not set")?;
-
-                (queue_name, account_id)
+                    .unwrap_or(generic_queue_name)
             } else {
-                let runtime = runtime::RuntimeConfig::load(&config).await?;
-                (
-                    runtime
-                        .queues
-                        .get(&worker_local_name)
-                        .cloned()
-                        .ok_or_else(|| {
-                            eyre::eyre!("Queue is not configured for worker {worker_local_name}")
-                        })?,
-                    runtime.cloud_account_id.clone(),
-                )
+                runtime::RuntimeConfig::load(&config)
+                    .await?
+                    .queues
+                    .get(&worker_local_name)
+                    .cloned()
+                    .ok_or_else(|| {
+                        eyre::eyre!("Queue is not configured for worker {worker_local_name}")
+                    })?
             };
+            let account_id = std::env::var("KINETICS_CLOUD_ACCOUNT_ID")
+                .wrap_err("KINETICS_CLOUD_ACCOUNT_ID is not set")?;
 
             eprintln!("Resolved Queue cache_key={cache_key}, queue_name={queue_name}");
 

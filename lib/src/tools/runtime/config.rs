@@ -20,7 +20,6 @@ pub struct RuntimeConfig {
     #[serde(default)]
     pub features: Features,
     pub owner_id: String,
-    pub cloud_account_id: String,
     pub secrets_table_name: String,
     pub project_scope: String,
     pub package_scope: String,
