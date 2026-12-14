@@ -18,11 +18,11 @@ impl Client {
         let query = status::Request {
             name: request.project.name,
             org: request.project.org,
-            build_id: Some(build_id.clone()),
+            build_id,
         };
         timeout(Duration::from_secs(25 * 60), self.wait_for_deploy(&query))
             .await
-            .map_err(|_| eyre::eyre!("Timed out waiting for deployment {build_id}"))?
+            .map_err(|_| eyre::eyre!("Timed out waiting for deployment {}", query.build_id))?
     }
 
     async fn wait_for_deploy(&self, query: &status::Request) -> eyre::Result<()> {
@@ -33,14 +33,11 @@ impl Client {
                 DeployStatus::InProgress => sleep(Duration::from_secs(3)).await,
                 DeployStatus::Succeeded => return Ok(()),
                 DeployStatus::Failed => {
-                    return Err(
-                        Error::new("Deployment failed", response.build_id.as_deref())
-                            .with_code("deploy_failed")
-                            .with_data(serde_json::json!({"build_id": response.build_id}))
-                            .into(),
-                    );
+                    return Err(Error::new("Deployment failed", Some(&response.build_id))
+                        .with_code("deploy_failed")
+                        .with_data(serde_json::json!({"build_id": response.build_id}))
+                        .into());
                 }
-                DeployStatus::NotDeployed => eyre::bail!("Deployment not found"),
             }
         }
     }
