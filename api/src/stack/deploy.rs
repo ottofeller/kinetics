@@ -51,19 +51,7 @@ impl Validate for Request {
             ));
         }
 
-        if let Some(observability) = &self.project.observability
-            && observability.dd_api_key.is_empty()
-        {
-            errors.push(
-                "DataDog API key is missing in [observability] section of kinetics.toml".into(),
-            );
-        }
-
-        if !errors.is_empty() {
-            return Some(errors);
-        }
-
-        None
+        (!errors.is_empty()).then_some(errors)
     }
 }
 
@@ -136,13 +124,6 @@ fn validate_endpoint(
     endpoint: &kinetics_parser::Endpoint,
 ) -> Vec<String> {
     let mut errors = Vec::new();
-
-    if endpoint.url_path.trim().is_empty() {
-        errors.push(format!(
-            "Invalid endpoint \"{}\". URL path must not be empty.",
-            function.name
-        ));
-    }
 
     if !endpoint.url_path.starts_with('/') {
         errors.push(format!(
@@ -226,33 +207,9 @@ fn validate_dlq_worker(
     errors
 }
 
-/// Verify worker to DLQ worker links and the FIFO-inherited batch bound.
-///
-/// Upon calling the validator the `dlq` prop
-/// already holds full name of the linked `#[dlq_worker]`.
-/// Check that the target:
-/// - exists in the project,
-/// - has the required type,
-/// - is linked from a single worker,
-/// - conforms to main worker batch size rules.
+/// Each DLQ inherits the batch size limit of its single parent worker.
 fn validate_dlq_links(functions: &[FunctionRequest]) -> Vec<String> {
     let mut errors = Vec::new();
-
-    let fifo_dlqs: HashMap<&str, bool> = functions
-        .iter()
-        .filter_map(|function| {
-            if let Params::Worker(Worker {
-                dlq: Some(dlq),
-                fifo,
-                ..
-            }) = &function.params
-            {
-                Some((dlq.as_str(), *fifo))
-            } else {
-                None
-            }
-        })
-        .collect();
 
     for function in functions {
         match &function.params {
@@ -278,39 +235,38 @@ fn validate_dlq_links(functions: &[FunctionRequest]) -> Vec<String> {
                 }
             }
             Params::DlqWorker(dlq) => {
-                // Every DLQ worker must be linked from a worker,
-                // and a single worker owns the queue it consumes.
-                let referrers: Vec<&str> = functions
+                let referrers: Vec<_> = functions
                     .iter()
                     .filter_map(|other| match &other.params {
                         Params::Worker(worker)
                             if worker.dlq.as_deref() == Some(function.name.as_str()) =>
                         {
-                            Some(other.name.as_str())
+                            Some((other.name.as_str(), worker.fifo))
                         }
                         _ => None,
                     })
                     .collect();
 
-                if referrers.is_empty() {
-                    errors.push(format!(
-                        "Invalid dlq_worker \"{}\": not linked from any worker",
-                        function.name
-                    ));
-                } else if referrers.len() > 1 {
-                    errors.push(format!(
-                        "Invalid dlq_worker \"{}\": referenced by several workers: {}",
-                        function.name,
-                        referrers.join(", ")
-                    ));
-                }
-
-                // DQL worker batch size must be within allowed range.
+                let fifo = match referrers.as_slice() {
+                    [(_, fifo)] => *fifo,
+                    [] => {
+                        errors.push(format!(
+                            "Invalid dlq_worker \"{}\": not linked from any worker",
+                            function.name
+                        ));
+                        continue;
+                    }
+                    _ => {
+                        let names: Vec<_> = referrers.iter().map(|(name, _)| *name).collect();
+                        errors.push(format!(
+                            "Invalid dlq_worker \"{}\": referenced by several workers: {}",
+                            function.name,
+                            names.join(", ")
+                        ));
+                        continue;
+                    }
+                };
                 if let Some(batch_size) = dlq.batch_size {
-                    let fifo = fifo_dlqs
-                        .get(function.name.as_str())
-                        .copied()
-                        .unwrap_or(false);
                     let max_batch_size = max_batch_size(fifo);
                     if !(1..=max_batch_size).contains(&batch_size) {
                         errors.push(format!(

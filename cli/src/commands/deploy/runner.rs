@@ -20,7 +20,6 @@ pub(crate) struct DeployRunner<'a> {
 }
 
 impl Runner for DeployRunner<'_> {
-    /// Invoke the function either locally or remotely
     async fn run(&mut self) -> Result<(), Error> {
         let mut project = self.project(&self.command.project).await?;
 
@@ -28,12 +27,12 @@ impl Runner for DeployRunner<'_> {
             project = project.with_org(self.command.org.as_deref());
         }
 
-        // DataDog API key only needed during deployment, to send it to the backend
-        if project
-            .observability
-            .as_ref()
-            .filter(|o| o.dd_api_key.is_empty())
-            .is_some()
+        if !self.command.envs
+            && !self.command.hotswap
+            && project
+                .observability
+                .as_ref()
+                .is_some_and(|o| o.dd_api_key.is_empty())
         {
             return Err(Error::new(
                 "DataDog API key is missing",

@@ -20,6 +20,15 @@ fn deploy_request() -> Value {
 }
 
 #[test]
+fn hotswap_does_not_require_observability_credentials() {
+    let mut json = deploy_request();
+    json["project"]["observability"] = json!({"dd_api_key": ""});
+    json["is_hotswap"] = json!(true);
+    let request: Request = serde_json::from_value(json).unwrap();
+    assert!(request.validate().is_none());
+}
+
+#[test]
 fn rejects_missing_deploy_mode() {
     let mut json = deploy_request();
     json.as_object_mut().unwrap().remove("is_partial");

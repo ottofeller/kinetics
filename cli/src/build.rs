@@ -116,12 +116,12 @@ pub fn generate_workspace(
     let functions = all_functions
         .into_iter()
         .map(|f| {
-            let name = f.func_name(false)?;
+            let function = Function::new(project, &f)?;
             let is_deploying = selected_package
                 .is_none_or(|package| package.relative_path == f.pkg_rel_path)
-                && (deploy_functions.is_empty() || deploy_functions.contains(&name));
+                && (deploy_functions.is_empty() || deploy_functions.contains(&function.name));
 
-            Function::new(project, &f).map(|f| f.set_is_deploying(is_deploying))
+            Ok(function.set_is_deploying(is_deploying))
         })
         .collect::<eyre::Result<Vec<_>>>()?;
 
