@@ -36,14 +36,11 @@ struct DestroyRunner<'a> {
 impl Runner for DestroyRunner<'_> {
     /// Destroys a project after user confirmation
     async fn run(&mut self) -> Result<(), Error> {
-        let current_project = self.project(&self.command.project).await?;
-
-        let project_name = match &self.command.name {
-            Some(name) => name.as_str(),
-            None => current_project.name.as_str(),
-        };
-
-        let project = Project::fetch_one(project_name, current_project.org.as_deref()).await?;
+        // A failed destroy can already have removed the project from /projects.
+        let mut project = self.project(&self.command.project).await?;
+        if let Some(name) = &self.command.name {
+            project.name.clone_from(name);
+        }
 
         // Ask for confirmation (skip in structured/JSON mode)
         if !self.writer.is_structured() {
@@ -79,11 +76,7 @@ impl Runner for DestroyRunner<'_> {
         self.writer
             .text(&format!("{}: {}\n", "Destroying".bold(), project.name))?;
 
-        project
-            .destroy()
-            .await
-            .wrap_err("Project destroy request failed")
-            .map_err(|e| self.server_error(Some(e.into())))?;
+        project.destroy().await?;
 
         self.writer
             .text(&format!("Project {}\n", console::style("destroyed").bold()))?;

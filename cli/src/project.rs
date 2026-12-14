@@ -193,23 +193,14 @@ impl Project {
         Cache::clear()
     }
 
-    /// Destroy the project by sending a DELETE request to /projects/{name}
     pub async fn destroy(&self) -> eyre::Result<()> {
-        let response = Client::new(false)
-            .await
-            .wrap_err("Failed to create client")?
-            .post("/stack/destroy")
-            .json(&stack::destroy::Request {
-                project: self.into(),
+        Client::new(false)
+            .await?
+            .destroy(stack::destroy::Request {
+                name: self.name.clone(),
+                org: self.org.clone(),
             })
-            .send()
-            .await?;
-
-        if !response.status().is_success() {
-            return Err(ApiError::from_response(response).await?.into());
-        }
-
-        Ok(())
+            .await
     }
 
     /// A custom deployment can return false when nothing changed.

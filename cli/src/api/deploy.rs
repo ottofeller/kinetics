@@ -1,23 +1,47 @@
 use super::{client::Client, error::ApiError};
 use crate::error::Error;
 use kinetics_api::stack::deploy::{self, status, status::DeployStatus};
+use kinetics_api::stack::destroy;
 use reqwest::StatusCode;
 use tokio::time::{Duration, sleep, timeout};
+
+#[cfg(test)]
+#[path = "tests/deploy.rs"]
+mod tests;
 
 impl Client {
     pub(crate) async fn deploy(&self, request: deploy::Request) -> eyre::Result<()> {
         let result = self.post("/deploy").json(&request).send().await?;
-        match result.status() {
-            StatusCode::OK if request.is_hotswap => return Ok(()),
-            StatusCode::ACCEPTED if !request.is_hotswap => {}
-            _ => return Err(ApiError::from_response(result).await?.into()),
+        if request.is_hotswap {
+            return if result.status() == StatusCode::OK {
+                Ok(())
+            } else {
+                Err(ApiError::from_response(result).await?.into())
+            };
         }
+        self.wait_for_build(result, request.project.name, request.project.org)
+            .await
+    }
 
+    pub(crate) async fn destroy(&self, request: destroy::Request) -> eyre::Result<()> {
+        let result = self.post("/projects/destroy").json(&request).send().await?;
+        self.wait_for_build(result, request.name, request.org).await
+    }
+
+    async fn wait_for_build(
+        &self,
+        result: reqwest::Response,
+        name: String,
+        org: Option<String>,
+    ) -> eyre::Result<()> {
+        if result.status() != StatusCode::ACCEPTED {
+            return Err(ApiError::from_response(result).await?.into());
+        }
         let deploy::Response { build_id } = result.json().await?;
-        eyre::ensure!(!build_id.is_empty(), "Missing deployment build ID");
+        eyre::ensure!(!build_id.trim().is_empty(), "Missing deployment build ID");
         let query = status::Request {
-            name: request.project.name,
-            org: request.project.org,
+            name,
+            org,
             build_id,
         };
         timeout(Duration::from_secs(25 * 60), self.wait_for_deploy(&query))
@@ -28,7 +52,11 @@ impl Client {
     async fn wait_for_deploy(&self, query: &status::Request) -> eyre::Result<()> {
         loop {
             let response: status::Response = self.request("/deploy/status", query).await?;
-            eyre::ensure!(response.build_id == query.build_id, "Unexpected build ID");
+            eyre::ensure!(
+                response.build_id == query.build_id,
+                "Unexpected build ID while waiting for {}",
+                query.build_id
+            );
             match response.status {
                 DeployStatus::InProgress => sleep(Duration::from_secs(3)).await,
                 DeployStatus::Succeeded => return Ok(()),

@@ -1,12 +1,23 @@
-use crate::project::Project;
+use crate::request::Validate;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Request {
-    pub project: Project,
-}
+pub use super::deploy::Response;
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Response {
-    pub message: String,
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    pub name: String,
+    pub org: Option<String>,
 }
+
+impl Validate for Request {
+    fn validate(&self) -> Option<Vec<String>> {
+        self.name
+            .trim()
+            .is_empty()
+            .then(|| vec!["Project name must not be empty".into()])
+    }
+}
+
+#[cfg(test)]
+mod tests;
