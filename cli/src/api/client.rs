@@ -117,7 +117,7 @@ impl Client {
     /// Encapsulate a typical POST request
     pub async fn request<B, R>(&self, path: &str, body: B) -> Result<R, Error>
     where
-        B: Serialize + for<'de> Deserialize<'de>,
+        B: Serialize,
         R: Serialize + for<'de> Deserialize<'de>,
     {
         let result = self

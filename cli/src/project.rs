@@ -15,7 +15,6 @@ use crate::secrets::Secrets;
 use cache::Cache;
 use config_file::ConfigFile;
 use eyre::WrapErr;
-use http::StatusCode;
 use kinetics_api::projects::{Kvdb, ProjectInfo};
 use kinetics_api::request::{Validate, to_log_safe_string_pretty};
 use kinetics_api::stack;
@@ -213,18 +212,16 @@ impl Project {
         Ok(())
     }
 
-    /// Deploy all assets using CFN template
-    /// The boolean returned indicates whether the stack was updated.
+    /// A custom deployment can return false when nothing changed.
     pub async fn deploy(
         &self,
+        client: &Client,
         functions: &[Function],
         is_hotswap: bool,
         is_partial: bool,
         deploy_config: Option<&dyn DeployConfig>,
         version_message: Option<String>,
     ) -> eyre::Result<bool> {
-        let client = Client::new(deploy_config.is_some()).await?;
-
         let mut secrets = if self.is_ws_root() {
             // A workspace-root project keeps root secrets only,
             // while member secrets reside in functions (see Function::new).
@@ -262,20 +259,8 @@ impl Project {
             to_log_safe_string_pretty(&request)?
         );
 
-        let result = client
-            .post("/stack/deploy")
-            .json(&request)
-            .send()
-            .await
-            .inspect_err(|err| log::error!("Error while requesting deploy: {err:?}"))?;
-
-        let status = result.status();
-        log::info!("got status from /stack/deploy: {status}");
-        match status {
-            StatusCode::OK => eyre::Ok(true),
-            StatusCode::NOT_MODIFIED => eyre::Ok(false),
-            _ => Err(ApiError::from_response(result).await?.into()),
-        }
+        client.deploy(request).await?;
+        Ok(true)
     }
 
     pub async fn status(&self) -> eyre::Result<stack::status::Response> {

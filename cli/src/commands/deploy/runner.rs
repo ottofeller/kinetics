@@ -135,7 +135,7 @@ impl DeployRunner<'_> {
         }
 
         let result = client
-            .post("/stack/deploy/envs")
+            .post("/deploy/envs")
             .json(&request)
             .send()
             .await

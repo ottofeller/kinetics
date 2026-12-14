@@ -3,6 +3,7 @@ use kinetics_parser::{Params, Role, Worker};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 pub mod envs;
+pub mod status;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Request {
@@ -308,13 +309,5 @@ pub struct FunctionSecrets {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Response {
-    pub message: Option<String>,
-    pub status: ResponseStatus,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-pub enum ResponseStatus {
-    Failure,
-    Success,
-    NotChanged,
+    pub build_id: String,
 }

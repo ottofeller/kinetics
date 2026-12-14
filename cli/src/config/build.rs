@@ -55,5 +55,13 @@ pub(crate) fn build_config() -> Result<&'static BuildConfig<'static>, Error> {
 }
 
 pub fn api_url(path: &str) -> String {
-    format!("{}{}", build_config().unwrap().api_base, path)
+    let base = build_config().unwrap().api_base.trim_end_matches('/');
+    format!("{base}/{}", path.trim_start_matches('/'))
+}
+
+#[test]
+fn deploy_route_has_one_separator() {
+    let url = reqwest::Url::parse(&api_url("/deploy")).unwrap();
+    assert!(url.path().ends_with("/deploy"));
+    assert!(!url.path().contains("//"));
 }

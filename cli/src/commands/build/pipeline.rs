@@ -61,7 +61,6 @@ impl<'a> Pipeline<'a> {
 
         let is_partial = !deploy_functions.is_empty() || self.package.is_some();
 
-        // All functions to add to the template
         let mut all_functions = build::generate_workspace(
             &self.project,
             deploy_functions,
@@ -177,28 +176,7 @@ impl<'a> Pipeline<'a> {
             return Err(Error::new("Failed to process function(s)", None));
         }
 
-        // Check if there's an ongoing deployment and wait for it to finish
-        let mut status = self.project.status().await?;
-        log::debug!("Pipeline status: {:?}", status.status);
         deploying_progress.log_stage("Provisioning");
-
-        match status.status.as_str() {
-            "IN_PROGRESS" => {
-                pipeline_progress
-                    .total_progress_bar
-                    .set_message("Waiting for previous deployment to finish...");
-
-                while status.status == "IN_PROGRESS" {
-                    tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-                    status = self.project.status().await?;
-                }
-            }
-            "FROZEN" => {
-                log::info!("Project in FROZEN state. Destroy it before deploying.");
-                self.project.destroy().await?;
-            }
-            _ => {}
-        }
 
         pipeline_progress
             .total_progress_bar
@@ -211,6 +189,7 @@ impl<'a> Pipeline<'a> {
         match self
             .project
             .deploy(
+                &client,
                 &all_functions,
                 self.is_hotswap,
                 is_partial,
@@ -226,33 +205,7 @@ impl<'a> Pipeline<'a> {
                     Some("Nothing to update"),
                 );
             }
-            Ok(_) => {
-                // Wait for stack deployment if it is updated.
-                deploying_progress.progress_bar.finish_and_clear();
-                let mut status = self.project.status().await?;
-
-                // Poll the status of the deployment
-                while status.status == "IN_PROGRESS" {
-                    tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-                    status = self.project.status().await?;
-                }
-
-                if status.status != "COMPLETE" {
-                    deploying_progress.error("Provisioning");
-                    pipeline_progress.total_progress_bar.finish_and_clear();
-
-                    if status.status == "FROZEN" {
-                        log::info!("Project deploy failed with FROZEN status - destroy it.");
-                        if let Err(error) = self.project.destroy().await {
-                            log::warn!(
-                                "Failed to destroy project after deployment failure: {error:?}"
-                            );
-                        }
-                    }
-
-                    return Err(Error::stack_operation(&status, "Deployment failed"));
-                }
-            }
+            Ok(_) => deploying_progress.progress_bar.finish_and_clear(),
             Err(err) => {
                 deploying_progress.error("Provisioning");
                 pipeline_progress.total_progress_bar.finish_and_clear();
