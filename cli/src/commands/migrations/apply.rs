@@ -57,7 +57,7 @@ impl<'a> Runner for ApplyRunner<'a> {
 
         let response = client
             .request::<_, project::sqldb::connect::Response>(
-                "/stack/sqldb/connect",
+                "/projects/sqldb/connect",
                 Request {
                     project: project.into(),
                 },
