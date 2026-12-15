@@ -1,7 +1,6 @@
 use crate::error::Error;
 use crate::runner::{Runnable, Runner};
 use crate::writer::Writer;
-use eyre::Context;
 use kinetics_api::stack;
 use serde_json::json;
 use std::path::PathBuf;
@@ -50,36 +49,12 @@ impl Runner for RollbackRunner<'_> {
         ))?;
 
         client
-            .request::<_, stack::rollback::Response>(
-                "/stack/rollback",
-                stack::rollback::Request {
-                    project: (&project).into(),
-                    // None asks the backend to choose the previous version.
-                    version: self.command.version,
-                },
-            )
-            .await
-            .wrap_err("Failed to rollback")
-            .map_err(|e| self.server_error(Some(e.into())))?;
-
-        let mut status = project
-            .status()
-            .await
-            .map_err(|e| self.server_error(Some(e.into())))?;
-
-        // Poll the status of the rollback
-        while status.status == "IN_PROGRESS" {
-            tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-
-            status = project
-                .status()
-                .await
-                .map_err(|e| self.server_error(Some(e.into())))?;
-        }
-
-        if status.status != "COMPLETE" {
-            return Err(Error::stack_operation(&status, "Rollback failed"));
-        }
+            .rollback(stack::rollback::Request {
+                name: project.name,
+                org: project.org,
+                version: self.command.version,
+            })
+            .await?;
 
         self.writer
             .text(&format!("{}\n", console::style("Done").bold()))?;

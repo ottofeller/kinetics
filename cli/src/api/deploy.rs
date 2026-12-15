@@ -1,7 +1,7 @@
 use super::{client::Client, error::ApiError};
 use crate::error::Error;
 use kinetics_api::stack::deploy::{self, status, status::DeployStatus};
-use kinetics_api::stack::destroy;
+use kinetics_api::stack::{destroy, rollback, versions};
 use reqwest::StatusCode;
 use tokio::time::{Duration, sleep, timeout};
 
@@ -10,6 +10,37 @@ use tokio::time::{Duration, sleep, timeout};
 mod tests;
 
 impl Client {
+    pub(crate) async fn rollback(&self, request: rollback::Request) -> eyre::Result<()> {
+        let result = self
+            .post("/projects/rollback")
+            .json(&request)
+            .send()
+            .await?;
+        self.wait_for_build(result, request.name, request.org).await
+    }
+
+    pub(crate) async fn versions(
+        &self,
+        mut request: versions::Request,
+    ) -> eyre::Result<Vec<versions::Version>> {
+        let mut versions = Vec::new();
+        loop {
+            let page: versions::Response = self.request("/projects/versions", &request).await?;
+            versions.extend(page.versions);
+            let Some(next) = page.next_cursor else {
+                return Ok(versions);
+            };
+            eyre::ensure!(
+                next.before > 1
+                    && request.cursor.as_ref().is_none_or(|cursor| {
+                        next.generation == cursor.generation && next.before < cursor.before
+                    }),
+                "Invalid versions cursor"
+            );
+            request.cursor = Some(next);
+        }
+    }
+
     pub(crate) async fn deploy(&self, request: deploy::Request) -> eyre::Result<()> {
         let result = self.post("/deploy").json(&request).send().await?;
         if request.is_hotswap {

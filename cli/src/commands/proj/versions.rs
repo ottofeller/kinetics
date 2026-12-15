@@ -5,8 +5,27 @@ use color_eyre::owo_colors::OwoColorize;
 use crossterm::style::Stylize;
 use eyre::Context;
 use kinetics_api::stack;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::path::PathBuf;
+
+#[cfg(test)]
+#[path = "tests/versions.rs"]
+mod tests;
+
+fn display_message(message: Option<&str>) -> String {
+    let Some(message) = message else {
+        return "No message".dimmed().to_string();
+    };
+    let mut text = String::with_capacity(message.len());
+    for ch in message.chars() {
+        if ch.is_control() {
+            text.extend(ch.escape_debug());
+        } else {
+            text.push(ch);
+        }
+    }
+    text
+}
 
 #[derive(clap::Args, Clone)]
 pub(crate) struct VersionsCommand {
@@ -42,17 +61,15 @@ impl Runner for VersionsRunner<'_> {
         let project = self.project(&self.command.project).await?;
 
         let mut versions = client
-            .request::<_, stack::versions::Response>(
-                "/stack/versions",
-                stack::versions::Request {
-                    project: project.into(),
-                },
-            )
+            .versions(stack::versions::Request {
+                name: project.name,
+                org: project.org,
+                cursor: None,
+            })
             .await
             .inspect_err(|e| log::error!("Failed to fetch versions: {e:?}"))
             .wrap_err("Failed to fetch project versions. Try again later.")
-            .map_err(|e| self.error(None, None, Some(e.into())))?
-            .versions;
+            .map_err(|e| self.error(None, None, Some(e.into())))?;
 
         if versions.is_empty() {
             self.writer
@@ -65,15 +82,10 @@ impl Runner for VersionsRunner<'_> {
         // Show the latest version at the bottom
         versions.reverse();
 
-        let mut versions_json: Vec<Value> = vec![];
-
         for v in &versions {
             let updated_at = v.updated_at.format("%Y-%m-%d %H:%M:%S").to_string();
 
-            let message = match v.message.as_deref() {
-                Some(msg) => msg.to_string(),
-                None => "No message".dimmed().to_string(),
-            };
+            let message = display_message(v.message.as_deref());
 
             self.writer.text(&format!(
                 "{} {}\n{}\n\n",
@@ -81,16 +93,10 @@ impl Runner for VersionsRunner<'_> {
                 updated_at.dimmed(),
                 message
             ))?;
-
-            versions_json.push(json!({
-                "version": v.version,
-                "updated_at": v.updated_at,
-                "message": v.message,
-            }));
         }
 
         self.writer
-            .json(json!({"success": true, "versions": versions_json}))?;
+            .json(json!({"success": true, "versions": versions}))?;
 
         Ok(())
     }

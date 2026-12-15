@@ -7,7 +7,6 @@ mod functions;
 pub(crate) mod workspace;
 
 use crate::api::client::Client;
-use crate::api::error::ApiError;
 use crate::config::build_config;
 use crate::config::deploy::DeployConfig;
 use crate::envs::Envs;
@@ -255,28 +254,6 @@ impl Project {
 
         client.deploy(request).await?;
         Ok(true)
-    }
-
-    pub async fn status(&self) -> eyre::Result<stack::status::Response> {
-        let client = Client::new(false).await?;
-
-        let result = client
-            .post("/stack/status")
-            .json(&stack::status::Request {
-                name: self.name.to_owned(),
-                project: self.into(),
-            })
-            .send()
-            .await?;
-
-        if !result.status().is_success() {
-            return Err(ApiError::from_response(result).await?.into());
-        }
-
-        result
-            .json()
-            .await
-            .wrap_err(Error::new("Server error", Some("Try again later.")))
     }
 
     /// Make sure URL is properly formatted

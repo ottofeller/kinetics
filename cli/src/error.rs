@@ -36,46 +36,6 @@ impl Error {
         self
     }
 
-    pub fn stack_operation(
-        response: &kinetics_api::stack::status::Response,
-        message: &str,
-    ) -> Self {
-        let details = response
-            .error_details
-            .as_ref()
-            .filter(|errors| !errors.is_empty())
-            .map(|errors| {
-                errors
-                    .iter()
-                    .map(|error| match &error.details {
-                        Some(details) => format!("{}\n{details}", error.message),
-                        None => error.message.clone(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n\n")
-            })
-            .or_else(|| {
-                response
-                    .errors
-                    .as_ref()
-                    .filter(|errors| !errors.is_empty())
-                    .map(|errors| errors.join("\n"))
-            })
-            .unwrap_or_else(|| "The operation did not complete. Try again later.".to_owned());
-        let code = response
-            .error_details
-            .as_deref()
-            .filter(|errors| errors.len() == 1)
-            .map(|errors| errors[0].code.as_str())
-            .unwrap_or("stack_operation_failed");
-        Self::new(message, Some(&details))
-            .with_code(code)
-            .with_data(serde_json::json!({
-                "status": response.status,
-                "errors": response.error_details,
-            }))
-    }
-
     pub fn with_data(mut self, value: Value) -> Self {
         match &mut self {
             Self::Cli { data, .. } => *data = Some(value),
