@@ -77,16 +77,23 @@ impl Client {
         };
         timeout(Duration::from_secs(25 * 60), self.wait_for_deploy(&query))
             .await
-            .map_err(|_| eyre::eyre!("Timed out waiting for deployment {}", query.build_id))?
+            .map_err(|_| {
+                unknown_build_status(
+                    &query.build_id,
+                    Error::new("Timed out waiting for deployment", None),
+                )
+            })?
     }
 
     async fn wait_for_deploy(&self, query: &status::Request) -> eyre::Result<()> {
         loop {
-            let response: status::Response = self.request("/deploy/status", query).await?;
+            let response: status::Response = self
+                .request("/deploy/status", query)
+                .await
+                .map_err(|cause| unknown_build_status(&query.build_id, cause))?;
             eyre::ensure!(
                 response.build_id == query.build_id,
-                "Unexpected build ID while waiting for {}",
-                query.build_id
+                unknown_build_status(&query.build_id, Error::new("Unexpected build ID", None))
             );
             match response.status {
                 DeployStatus::InProgress => sleep(Duration::from_secs(3)).await,
@@ -100,4 +107,18 @@ impl Client {
             }
         }
     }
+}
+
+fn unknown_build_status(build_id: &str, cause: Error) -> Error {
+    let reason = match &cause {
+        // Generic retry advice is unsafe once the build has been accepted.
+        Error::Cli { message, .. } => message,
+        Error::Api(error) => &error.to_string(),
+    };
+    Error::new(
+        &format!("Status of build {build_id} is unknown. The build may still be running."),
+        Some(reason),
+    )
+    .with_code("deploy_status_unknown")
+    .with_data(serde_json::json!({"build_id": build_id, "cause": cause}))
 }
