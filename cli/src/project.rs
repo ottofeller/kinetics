@@ -215,17 +215,11 @@ impl Project {
         deploy_config: Option<&dyn DeployConfig>,
         version_message: Option<String>,
     ) -> eyre::Result<bool> {
-        let mut secrets = if self.is_ws_root() {
-            // A workspace-root project keeps root secrets only,
-            // while member secrets reside in functions (see Function::new).
-            Secrets::from_files(&[&self.workspace.root_path])
+        let secrets = if is_hotswap {
+            stack::deploy::DeploySecrets::default()
         } else {
-            // A member project or standalone crate
-            // merges root and member secrets into the project section.
-            Secrets::from_files(&[&self.workspace.root_path, &self.path])
-        }
-        .unwrap_or_default();
-        secrets.extend(Secrets::from_env());
+            Secrets::for_deploy(self, functions)?
+        };
 
         if let Some(config) = deploy_config {
             return config.deploy(self, secrets, functions).await;

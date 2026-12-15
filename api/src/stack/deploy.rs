@@ -10,9 +10,17 @@ pub struct Request {
     pub is_hotswap: bool,
     pub is_partial: bool,
     pub project: Project,
-    pub secrets: HashMap<String, String>,
+    pub secrets: DeploySecrets,
     pub functions: Vec<FunctionRequest>,
     pub version_message: Option<String>,
+}
+
+/// Missing scopes are untouched; an explicit empty map clears local secrets.
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct DeploySecrets {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<HashMap<String, String>>,
+    pub packages: HashMap<String, HashMap<String, String>>,
 }
 
 const MAX_MESSAGE_LENGTH: usize = 100;
@@ -297,14 +305,6 @@ pub struct FunctionRequest {
     pub role: Role,
     pub params: Params,
     pub environment: HashMap<String, String>,
-    /// Secrets applied only to this function
-    pub secrets: Option<FunctionSecrets>,
-}
-
-/// Function-level secrets scoped by their workspace package
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct FunctionSecrets {
-    pub values: HashMap<String, String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

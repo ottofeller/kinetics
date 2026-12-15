@@ -6,15 +6,14 @@ fn deploy_request() -> Value {
         "is_hotswap": false,
         "is_partial": false,
         "project": {"name": "shop", "url": "", "kvdb": []},
-        "secrets": {"GLOBAL_TOKEN": "project-value"},
+        "secrets": {"packages": {"payments": {"TOKEN": "package-value"}}},
         "functions": [{
             "is_deploying": true,
             "package": "payments",
             "name": "Run",
             "role": "Cron",
             "params": {"Cron": {"schedule": "rate(1 minute)", "environment": {}}},
-            "environment": {},
-            "secrets": {"values": {"TOKEN": "package-value"}}
+            "environment": {}
         }]
     })
 }
@@ -54,16 +53,29 @@ fn rejects_deploy_without_package_identity() {
 }
 
 #[test]
-fn accepts_function_secrets_without_a_separate_scope() {
-    for is_hotswap in [false, true] {
-        let mut json = deploy_request();
-        json["is_hotswap"] = json!(is_hotswap);
-        let request: Request = serde_json::from_value(json).unwrap();
-        assert!(request.validate().is_none());
-        assert_eq!(request.functions[0].package, "payments");
-        assert_eq!(
-            serde_json::to_value(&request.functions[0].secrets).unwrap(),
-            json!({"values": {"TOKEN": "package-value"}})
-        );
+fn deploy_keeps_empty_project_distinct_from_absent_and_packages_out_of_functions() {
+    let mut input = deploy_request();
+    let mut second = input["functions"][0].clone();
+    second["name"] = json!("Refund");
+    input["functions"].as_array_mut().unwrap().push(second);
+    let mut request: Request = serde_json::from_value(input).unwrap();
+    let wire = serde_json::to_value(&request).unwrap();
+    assert_eq!(
+        wire["secrets"],
+        json!({"packages": {"payments": {"TOKEN": "package-value"}}})
+    );
+    for function in wire["functions"].as_array().unwrap() {
+        assert!(function.get("secrets").is_none());
     }
+
+    request.secrets.project = Some(Default::default());
+    let wire = serde_json::to_value(request).unwrap();
+    assert_eq!(wire["secrets"]["project"], json!({}));
+}
+
+#[test]
+fn rejects_ambiguous_legacy_secrets() {
+    let mut json = deploy_request();
+    json["secrets"] = json!({});
+    assert!(serde_json::from_value::<Request>(json).is_err());
 }

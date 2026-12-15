@@ -3,7 +3,6 @@ use crate::api::error::ApiError;
 use crate::config::deploy::DeployConfig;
 use crate::error::Error;
 use crate::project::Project;
-use crate::secrets::Secrets;
 use base64::Engine as _;
 use crc_fast::{CrcAlgorithm::Crc64Nvme, Digest};
 use eyre::{ContextCompat, WrapErr, eyre};
@@ -38,25 +37,11 @@ pub struct Function {
 
     /// The project that contains the function, it belongs to Crate in the build directory
     pub project: Project,
-
-    /// Function-level secrets from the workspace member `.env.secrets`, if any.
-    pub secrets: Option<kinetics_api::stack::deploy::FunctionSecrets>,
 }
 
 impl Function {
     /// Instantiate struct from parsed function data
     pub fn new(project: &Project, function: &ParsedFunction) -> eyre::Result<Self> {
-        let secrets = if !project.workspace.is_standalone_crate && project.is_ws_root() {
-            // Within workspace if package the function belongs to is not a project,
-            // read secrets from package and write them to the function.
-            Secrets::from_files(&[&project.workspace.root_path.join(&function.pkg_rel_path)])
-                .map(|values| kinetics_api::stack::deploy::FunctionSecrets { values })
-        } else {
-            // In standalone crate or workspace-root project
-            // all secrets are global and reside in project, nothing in function.
-            None
-        };
-
         // Resolve local fn name in `dlq` into full function name.
         let mut params = function.params.clone();
         if let Params::Worker(worker) = &mut params
@@ -74,7 +59,6 @@ impl Function {
             project: project.clone(),
             params,
             role: function.role.clone(),
-            secrets,
         })
     }
 
@@ -311,7 +295,6 @@ impl From<&Function> for kinetics_api::stack::deploy::FunctionRequest {
             params: function.params.clone(),
             role: function.role.clone(),
             environment: function.environment(),
-            secrets: function.secrets.clone().filter(|s| !s.values.is_empty()),
         }
     }
 }

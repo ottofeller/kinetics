@@ -32,24 +32,19 @@ impl InvokeRunner<'_> {
 
         // Envs with the prefix are then processed and provisioned as secrets.
         // Member secrets take priority over workspace root ones.
-        let secrets = if project.is_ws_root() {
-            Secrets::from_files(&[&project.path])
-        } else {
-            Secrets::from_files(&[&project.workspace.root_path, &project.path])
-        }
-        .unwrap_or_else(Secrets::from_env);
+        let secrets = Secrets::project_files(&project)?.unwrap_or_else(Secrets::from_env);
         for (name, value) in secrets {
             secrets_envs.insert(format!("KINETICS_SECRET_{}", name.clone()), value);
         }
 
-        let function_secrets = |function: &Function| {
+        let function_secrets = |function: &Function| -> eyre::Result<_> {
             let mut envs = secrets_envs.clone();
-            if let Some(secrets) = &function.secrets {
-                for (name, value) in &secrets.values {
-                    envs.insert(format!("KINETICS_SECRET_{}", name.clone()), value.clone());
+            if let Some(secrets) = Secrets::package_files(function)? {
+                for (name, value) in secrets {
+                    envs.insert(format!("KINETICS_SECRET_{name}"), value);
                 }
             }
-            envs
+            Ok(envs)
         };
 
         let invoke_dir = project.build_path()?;
@@ -203,7 +198,7 @@ impl InvokeRunner<'_> {
         let output = self.invoke_local_binary(
             function,
             &invoke_dir,
-            &function_secrets(function),
+            &function_secrets(function)?,
             &aws_credentials,
             &local_environment,
             &method,
@@ -231,7 +226,7 @@ impl InvokeRunner<'_> {
                 self.invoke_local_binary(
                     &worker,
                     &invoke_dir,
-                    &function_secrets(&worker),
+                    &function_secrets(&worker)?,
                     &aws_credentials,
                     &local_environment,
                     &method,
