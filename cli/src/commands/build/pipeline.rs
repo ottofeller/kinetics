@@ -5,40 +5,31 @@ use crate::error::Error;
 use crate::function::Function;
 use crate::project::Project;
 use crate::writer::Writer;
-use eyre::{OptionExt, Report};
+use eyre::Report;
 use futures::future;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Semaphore;
 
-pub struct Pipeline<'a> {
-    is_deploy_enabled: bool,
-    is_hotswap: bool,
-    project: Project,
-    package: Option<String>,
-    max_concurrent: usize,
-    writer: &'a Writer,
-    version_message: Option<String>,
+pub(crate) struct Pipeline<'a> {
+    pub(crate) project: Project,
+    pub(crate) writer: &'a Writer,
+    pub(crate) package: Option<&'a str>,
+    pub(crate) deploy_concurrency: Option<usize>,
+    pub(crate) is_hotswap: bool,
+    pub(crate) version_message: Option<String>,
 }
 
-impl<'a> Pipeline<'a> {
-    pub fn builder(writer: &'a Writer) -> PipelineBuilder<'a> {
-        PipelineBuilder {
-            writer,
-            ..Default::default()
-        }
-    }
-
-    pub async fn run(
+impl Pipeline<'_> {
+    pub(crate) async fn run(
         self,
 
         // Only selected functions are built and uploaded
         deploy_functions: &[String],
     ) -> Result<(), Error> {
-        let client = if self.is_deploy_enabled {
-            Some(Client::new().await?)
-        } else {
-            None
+        let deploy = match self.deploy_concurrency {
+            Some(limit) => Some((Client::new().await?, limit)),
+            None => None,
         };
 
         let start_time = Instant::now();
@@ -53,7 +44,7 @@ impl<'a> Pipeline<'a> {
         let mut all_functions = build::generate_workspace(
             &self.project,
             deploy_functions,
-            self.package.as_deref(),
+            self.package,
             &self.project.build_path()?,
         )?;
         log::debug!(
@@ -71,11 +62,10 @@ impl<'a> Pipeline<'a> {
             .cloned()
             .collect();
 
-        let pipeline_progress = PipelineProgress::new(
-            deploy_functions.len() as u64 * if self.is_deploy_enabled { 1 } else { 0 },
-            self.is_deploy_enabled,
-            self.writer.is_structured(),
-        );
+        let is_deploy = deploy.is_some();
+        let uploads = if is_deploy { deploy_functions.len() } else { 0 };
+        let pipeline_progress =
+            PipelineProgress::new(uploads as u64, is_deploy, self.writer.is_structured());
 
         let deploying_progress = pipeline_progress.new_progress(&self.project.name);
 
@@ -86,7 +76,7 @@ impl<'a> Pipeline<'a> {
         build::compile_and_bundle(&deploy_functions, &pipeline_progress.total_progress_bar).await?;
         pipeline_progress.increase_current_function_position();
 
-        let Some(client) = client else {
+        let Some((client, limit)) = deploy else {
             pipeline_progress.increase_current_function_position();
             pipeline_progress.total_progress_bar.finish_and_clear();
 
@@ -100,10 +90,7 @@ impl<'a> Pipeline<'a> {
             return Ok(());
         };
 
-        // Define maximum number of parallel bundling jobs
-        let semaphore = Arc::new(Semaphore::new(self.max_concurrent));
-
-        let deploy_functions_len = deploy_functions.len();
+        let semaphore = Arc::new(Semaphore::new(limit));
 
         let handles = deploy_functions.into_iter().map(|mut function| {
             let client = client.clone();
@@ -165,7 +152,7 @@ impl<'a> Pipeline<'a> {
 
         pipeline_progress
             .total_progress_bar
-            .set_message(if deploy_functions_len >= 5 {
+            .set_message(if uploads >= 5 {
                 "May take longer than a minute..."
             } else {
                 "Provisioning resources..."
@@ -200,62 +187,5 @@ impl<'a> Pipeline<'a> {
         ))?;
 
         Ok(())
-    }
-}
-
-#[derive(Default)]
-pub struct PipelineBuilder<'a> {
-    is_deploy_enabled: Option<bool>,
-    is_hotswap: Option<bool>,
-    project: Option<Project>,
-    package: Option<String>,
-    max_concurrent: Option<usize>,
-    writer: &'a Writer,
-    version_message: Option<String>,
-}
-
-impl<'a> PipelineBuilder<'a> {
-    pub fn build(self) -> eyre::Result<Pipeline<'a>> {
-        Ok(Pipeline {
-            project: self
-                .project
-                .ok_or_eyre("No project provided to the pipeline")?,
-            package: self.package,
-            is_deploy_enabled: self.is_deploy_enabled.unwrap_or(false),
-            is_hotswap: self.is_hotswap.unwrap_or(false),
-            max_concurrent: self.max_concurrent.unwrap_or(10),
-            writer: self.writer,
-            version_message: self.version_message,
-        })
-    }
-
-    pub fn with_deploy_enabled(mut self, is_deploy_enabled: bool) -> Self {
-        self.is_deploy_enabled = Some(is_deploy_enabled);
-        self
-    }
-
-    pub fn with_hotswap(mut self, is_hotswap: bool) -> Self {
-        self.is_hotswap = Some(is_hotswap);
-        self
-    }
-
-    pub fn set_project(mut self, project: Project) -> Self {
-        self.project = Some(project);
-        self
-    }
-
-    pub fn with_package(mut self, package: Option<String>) -> Self {
-        self.package = package;
-        self
-    }
-
-    pub fn set_max_concurrent(mut self, max_concurrent: usize) -> Self {
-        self.max_concurrent = Some(max_concurrent);
-        self
-    }
-
-    pub fn with_version_message(mut self, message: Option<String>) -> Self {
-        self.version_message = message;
-        self
     }
 }

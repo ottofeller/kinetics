@@ -43,7 +43,16 @@ impl Runner for DeployRunner<'_> {
         let envs = if self.command.envs {
             Some(self.deploy_envs(project).await?)
         } else {
-            self.deploy_all(project).await?;
+            Pipeline {
+                project,
+                writer: self.writer,
+                package: self.command.package.as_deref(),
+                deploy_concurrency: Some(self.command.max_concurrency),
+                is_hotswap: self.command.hotswap,
+                version_message: self.command.message.clone(),
+            }
+            .run(&self.command.functions)
+            .await?;
             None
         };
 
@@ -163,20 +172,5 @@ impl DeployRunner<'_> {
             .text(&format!("{}\n", console::style("Done").bold()))?;
 
         Ok(response)
-    }
-
-    /// Do full deployment of requested functions
-    async fn deploy_all(&self, project: Project) -> Result<(), Error> {
-        Pipeline::builder(self.writer)
-            .set_max_concurrent(self.command.max_concurrency)
-            .with_deploy_enabled(true)
-            .with_hotswap(self.command.hotswap)
-            .with_package(self.command.package.clone())
-            .with_version_message(self.command.message.clone())
-            .set_project(project)
-            .build()
-            .wrap_err("Failed to build pipeline")?
-            .run(&self.command.functions)
-            .await
     }
 }
