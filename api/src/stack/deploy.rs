@@ -1,5 +1,5 @@
 use crate::{project::Project, request::Validate};
-use kinetics_parser::{Params, Role, Worker};
+use kinetics_parser::{Params, Worker};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 pub mod envs;
@@ -302,7 +302,6 @@ pub struct FunctionRequest {
     pub name: String,
     /// Cargo package containing the handler.
     pub package: String,
-    pub role: Role,
     pub params: Params,
     pub environment: HashMap<String, String>,
 }

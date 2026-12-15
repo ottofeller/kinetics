@@ -297,12 +297,16 @@ fn workspace_members_and_external_references_are_preserved() {
 }
 
 #[test]
-fn deploy_request_uses_uploaded_or_unchanged_s3_version_id() {
+fn deploy_request_round_trips_worker_and_s3_version_without_role() {
     use kinetics_api::stack::deploy::FunctionRequest;
     use reqwest::StatusCode;
 
     let fixture = Fixture::new("sample");
-    let mut function = fixture.generate().pop().unwrap();
+    let mut function = fixture
+        .generate()
+        .into_iter()
+        .find(|function| function.role == Role::Worker)
+        .unwrap();
     for (status, version, updated) in [
         (StatusCode::OK, "uploaded", true),
         (StatusCode::NOT_MODIFIED, "unchanged", false),
@@ -315,6 +319,10 @@ fn deploy_request_uses_uploaded_or_unchanged_s3_version_id() {
         assert_eq!(function.record_upload(&response.into()), updated);
         let payload = serde_json::to_value(FunctionRequest::from(&function)).unwrap();
         assert_eq!(payload["s3_version_id"], version);
+        assert!(payload.get("role").is_none());
+        let request: FunctionRequest = serde_json::from_value(payload).unwrap();
+        assert!(matches!(request.params, Params::Worker(_)));
+        assert_eq!(request.s3_version_id.as_deref(), Some(version));
     }
 }
 

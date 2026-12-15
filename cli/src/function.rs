@@ -284,7 +284,6 @@ impl From<&Function> for kinetics_api::stack::deploy::FunctionRequest {
             is_deploying: function.is_deploying,
             s3_version_id: function.s3_version_id.clone(),
             params: function.params.clone(),
-            role: function.role.clone(),
             environment: function.environment(),
         }
     }

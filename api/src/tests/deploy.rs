@@ -11,7 +11,6 @@ fn deploy_request() -> Value {
             "is_deploying": true,
             "package": "payments",
             "name": "Run",
-            "role": "Cron",
             "params": {"Cron": {"schedule": "rate(1 minute)", "environment": {}}},
             "environment": {}
         }]
