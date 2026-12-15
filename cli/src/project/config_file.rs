@@ -65,7 +65,11 @@ impl ConfigFile {
             });
         };
 
-        let result: Result<ConfigFile, toml::de::Error> = toml::from_str(&toml_string);
+        Self::parse(dir, &toml_string)
+    }
+
+    pub(super) fn parse(dir: &Path, text: &str) -> eyre::Result<Self> {
+        let result: Result<ConfigFile, toml::de::Error> = toml::from_str(text);
 
         let mut config = result.map_err(|error| eyre::eyre!(
             "Failed to parse kinetics.toml: {}\nCheck docs at https://github.com/ottofeller/kinetics",

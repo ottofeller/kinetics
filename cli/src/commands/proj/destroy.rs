@@ -38,8 +38,11 @@ impl Runner for DestroyRunner<'_> {
     async fn run(&mut self) -> Result<(), Error> {
         // A failed destroy can already have removed the project from /projects.
         let mut project = self.project(&self.command.project).await?;
-        if let Some(name) = &self.command.name {
+        if let Some(name) = &self.command.name
+            && name != &project.name
+        {
             project.name.clone_from(name);
+            project.domain_name = None;
         }
 
         // Ask for confirmation (skip in structured/JSON mode)
@@ -77,6 +80,9 @@ impl Runner for DestroyRunner<'_> {
             .text(&format!("{}: {}\n", "Destroying".bold(), project.name))?;
 
         project.destroy().await?;
+        project
+            .clear_domain()
+            .wrap_err("Project destroyed, but failed to update kinetics.toml")?;
 
         self.writer
             .text(&format!("Project {}\n", console::style("destroyed").bold()))?;

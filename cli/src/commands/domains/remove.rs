@@ -1,5 +1,6 @@
 use crate::api::error::ApiError;
 use crate::error::Error;
+use crate::project::Project;
 use crate::runner::{Runnable, Runner};
 use crate::writer::Writer;
 use eyre::Context;
@@ -31,7 +32,7 @@ struct RemoveRunner<'a> {
 
 impl Runner for RemoveRunner<'_> {
     async fn run(&mut self) -> Result<(), Error> {
-        let mut project = self.project(&self.command.project).await?;
+        let project = self.project(&self.command.project).await?;
         let client = self.api_client().await?;
         let domain_name = project.domain_name.clone().ok_or_else(|| {
             Error::new(
@@ -72,26 +73,31 @@ impl Runner for RemoveRunner<'_> {
             .wrap_err("Failed to call /domains/delete endpoint")
             .map_err(|e| self.server_error(Some(e.into())))?;
 
-        if !response.status().is_success() {
-            return Err(ApiError::from_response(response).await?.into());
-        }
-
-        project.domain_name = None;
-        project
-            .write_config()
-            .map_err(|e| self.error(None, None, Some(e.into())))?;
+        let result = accept_removal(response, &project).await?;
 
         self.writer.text(&format!(
-            "{} domain {}\n",
-            console::style("Removed").bold(),
+            "{} for {}. Cleanup is pending.\n",
+            console::style("Domain removal accepted").bold(),
             console::style(&domain_name).underlined(),
         ))?;
 
-        self.writer.json(json!({
-            "success": true,
-            "domain": domain_name,
-        }))?;
-
-        Ok(())
+        self.writer.json(result)
     }
 }
+
+async fn accept_removal(
+    response: reqwest::Response,
+    project: &Project,
+) -> Result<serde_json::Value, Error> {
+    if response.status() != reqwest::StatusCode::ACCEPTED {
+        return Err(ApiError::from_response(response).await?.into());
+    }
+    project
+        .clear_domain()
+        .wrap_err("Domain removal accepted, but failed to update kinetics.toml")?;
+    Ok(json!({"success": true, "status": "accepted", "domain": project.domain_name}))
+}
+
+#[cfg(test)]
+#[path = "tests/remove.rs"]
+mod tests;

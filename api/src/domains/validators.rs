@@ -12,10 +12,11 @@ pub struct Name;
 
 impl Name {
     pub fn validate(domain: &str) -> bool {
-        domain.len() <= 253 && NAME_REGEX.is_match(domain)
+        // Pulumi uses the custom domain as ACM's primary certificate name.
+        domain.len() <= 64 && domain.is_ascii() && NAME_REGEX.is_match(domain)
     }
 
     pub fn message() -> String {
-        "Invalid \"domain\". Must be a valid DNS name (e.g. example.com).".into()
+        "Invalid \"domain\". Use a DNS name of at most 64 characters.".into()
     }
 }

@@ -1,5 +1,8 @@
 mod cache;
 mod config_file;
+#[cfg(test)]
+#[path = "project/tests/domain.rs"]
+mod domain_tests;
 mod functions;
 pub(crate) mod workspace;
 
@@ -288,6 +291,29 @@ impl Project {
     /// No need to store it in Project props, it's not going to be loaded frequently
     pub fn environment(&self) -> HashMap<String, String> {
         Envs::load()
+    }
+
+    pub(crate) fn clear_domain(&self) -> eyre::Result<()> {
+        if self.domain_name.is_none() {
+            return Ok(());
+        }
+        // A build can outlive a local project or domain change.
+        let path = ConfigFile::path(&self.path);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        let config = ConfigFile::parse(&self.path, &text)?;
+        if config.project.name == self.name
+            && config.project.org == self.org
+            && config.domain == self.domain_name
+        {
+            let mut doc = text.parse::<DocumentMut>()?;
+            doc.remove("domain");
+            fs::write(path, doc.to_string()).wrap_err("Failed to clear domain in kinetics.toml")?;
+        }
+        Ok(())
     }
 
     /// Write the current project config to config file
