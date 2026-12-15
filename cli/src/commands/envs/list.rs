@@ -153,7 +153,7 @@ async fn remote(
     project: &Project,
     functions: &[ParsedFunction],
 ) -> eyre::Result<envs::list::Response> {
-    let response = Client::new(false)
+    let response = Client::new()
         .await?
         .post("/envs/list")
         .json(&envs::list::Request {

@@ -16,7 +16,7 @@ pub(crate) trait Runner {
             ));
         }
 
-        Client::new(false).await
+        Client::new().await
     }
 
     /// Current working project

@@ -1,6 +1,5 @@
 use crate::api::client::Client;
 use crate::api::error::ApiError;
-use crate::config::deploy::DeployConfig;
 use crate::error::Error;
 use crate::project::Project;
 use base64::Engine as _;
@@ -89,15 +88,7 @@ impl Function {
 
     /// Call the /upload endpoint to get the presigned URL and upload the file
     /// Returns a boolean indicating whether the resource has been updated.
-    pub async fn upload(
-        &mut self,
-        client: &Client,
-        deploy_config: Option<&dyn DeployConfig>,
-    ) -> eyre::Result<bool> {
-        if let Some(config) = deploy_config {
-            return config.upload(self).await;
-        }
-
+    pub async fn upload(&mut self, client: &Client) -> eyre::Result<bool> {
         let path = self.bundle_path()?;
         let data = tokio::fs::read(&path).await?;
 

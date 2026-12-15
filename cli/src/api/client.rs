@@ -69,11 +69,7 @@ impl RequestBuilder {
 static CREDENTIALS: OnceCell<Credentials> = OnceCell::const_new();
 
 impl Client {
-    pub async fn new(is_directly: bool) -> Result<Self, Error> {
-        if is_directly {
-            return Ok(Self::unauthenticated());
-        }
-
+    pub async fn new() -> Result<Self, Error> {
         let credentials = CREDENTIALS
             .get_or_try_init(async || Credentials::new().await)
             .await?;

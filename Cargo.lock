@@ -2744,7 +2744,6 @@ name = "kinetics"
 version = "0.20.1"
 dependencies = [
  "arborium",
- "async-trait",
  "aws-config",
  "aws-sdk-dynamodb",
  "aws-sdk-s3",

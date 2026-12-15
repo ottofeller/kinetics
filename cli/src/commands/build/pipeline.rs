@@ -1,7 +1,6 @@
 use super::progress::{PipelineProgress, ProgressStatus};
 use crate::api::client::Client;
 use crate::build;
-use crate::config::deploy::DeployConfig;
 use crate::error::Error;
 use crate::function::Function;
 use crate::project::Project;
@@ -18,7 +17,6 @@ pub struct Pipeline<'a> {
     project: Project,
     package: Option<String>,
     max_concurrent: usize,
-    deploy_config: Option<Arc<dyn DeployConfig>>,
     writer: &'a Writer,
     version_message: Option<String>,
 }
@@ -38,19 +36,10 @@ impl<'a> Pipeline<'a> {
         deploy_functions: &[String],
     ) -> Result<(), Error> {
         let client = if self.is_deploy_enabled {
-            Some(Client::new(self.deploy_config.is_some()).await?)
+            Some(Client::new().await?)
         } else {
             None
         };
-
-        if self.deploy_config.is_some() {
-            self.writer.text(&format!(
-                "    {} `{}` {}",
-                console::style("Using a custom deployment configuration for").yellow(),
-                console::style(&self.project.name).green().bold(),
-                console::style("project").yellow(),
-            ))?;
-        }
 
         let start_time = Instant::now();
 
@@ -119,7 +108,6 @@ impl<'a> Pipeline<'a> {
         let handles = deploy_functions.into_iter().map(|mut function| {
             let client = client.clone();
             let sem = Arc::clone(&semaphore);
-            let deploy_config_clone = self.deploy_config.clone();
             let pipeline_progress = pipeline_progress.clone();
 
             tokio::spawn(async move {
@@ -129,10 +117,7 @@ impl<'a> Pipeline<'a> {
                 let function_progress = pipeline_progress.new_progress(&function.name);
                 function_progress.log_stage("Uploading");
 
-                match function
-                    .upload(&client, deploy_config_clone.as_deref())
-                    .await
-                {
+                match function.upload(&client).await {
                     Ok(updated) => {
                         if !updated {
                             function_progress.finish(
@@ -193,19 +178,11 @@ impl<'a> Pipeline<'a> {
                 &all_functions,
                 self.is_hotswap,
                 is_partial,
-                self.deploy_config.as_deref(),
                 self.version_message,
             )
             .await
         {
-            Ok(updated) if !updated => {
-                deploying_progress.finish(
-                    "Provisioning",
-                    ProgressStatus::Warn,
-                    Some("Nothing to update"),
-                );
-            }
-            Ok(_) => deploying_progress.progress_bar.finish_and_clear(),
+            Ok(()) => deploying_progress.progress_bar.finish_and_clear(),
             Err(err) => {
                 deploying_progress.error("Provisioning");
                 pipeline_progress.total_progress_bar.finish_and_clear();
@@ -233,7 +210,6 @@ pub struct PipelineBuilder<'a> {
     project: Option<Project>,
     package: Option<String>,
     max_concurrent: Option<usize>,
-    deploy_config: Option<Arc<dyn DeployConfig>>,
     writer: &'a Writer,
     version_message: Option<String>,
 }
@@ -248,7 +224,6 @@ impl<'a> PipelineBuilder<'a> {
             is_deploy_enabled: self.is_deploy_enabled.unwrap_or(false),
             is_hotswap: self.is_hotswap.unwrap_or(false),
             max_concurrent: self.max_concurrent.unwrap_or(10),
-            deploy_config: self.deploy_config,
             writer: self.writer,
             version_message: self.version_message,
         })

@@ -8,7 +8,6 @@ pub(crate) mod workspace;
 
 use crate::api::client::Client;
 use crate::config::build_config;
-use crate::config::deploy::DeployConfig;
 use crate::envs::Envs;
 use crate::error::Error;
 use crate::function::Function;
@@ -196,7 +195,7 @@ impl Project {
     }
 
     pub async fn destroy(&self) -> eyre::Result<()> {
-        Client::new(false)
+        Client::new()
             .await?
             .destroy(stack::destroy::Request {
                 name: self.name.clone(),
@@ -205,25 +204,19 @@ impl Project {
             .await
     }
 
-    /// A custom deployment can return false when nothing changed.
     pub async fn deploy(
         &self,
         client: &Client,
         functions: &[Function],
         is_hotswap: bool,
         is_partial: bool,
-        deploy_config: Option<&dyn DeployConfig>,
         version_message: Option<String>,
-    ) -> eyre::Result<bool> {
+    ) -> eyre::Result<()> {
         let secrets = if is_hotswap {
             stack::deploy::DeploySecrets::default()
         } else {
             Secrets::for_deploy(self, functions)?
         };
-
-        if let Some(config) = deploy_config {
-            return config.deploy(self, secrets, functions).await;
-        }
 
         let request = stack::deploy::Request {
             is_hotswap,
@@ -246,8 +239,7 @@ impl Project {
             to_log_safe_string_pretty(&request)?
         );
 
-        client.deploy(request).await?;
-        Ok(true)
+        client.deploy(request).await
     }
 
     /// Make sure URL is properly formatted

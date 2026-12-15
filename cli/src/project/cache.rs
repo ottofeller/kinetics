@@ -133,7 +133,7 @@ impl Cache {
     }
 
     async fn load(org: Option<&str>) -> eyre::Result<Self> {
-        let response = Client::new(false)
+        let response = Client::new()
             .await?
             .request::<projects::Request, projects::Response>(
                 "/projects",
